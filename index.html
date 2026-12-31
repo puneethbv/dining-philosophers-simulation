@@ -1,0 +1,1316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dining Philosophers — Interactive OS Synchronization Demo</title>
+  <style>
+    :root {
+      --bg: #080d18;
+      --panel: #0f172a;
+      --panel-alt: #0b1222;
+      --border: #1e293b;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --blue: #3b82f6;
+      --yellow: #eab308;
+      --green: #22c55e;
+      --red: #ef4444;
+      --cyan: #38bdf8;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      font-size: 16px;
+      padding: 16px 20px 28px;
+    }
+
+    header {
+      max-width: 1440px;
+      margin: 0 auto 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 12px;
+      border-bottom: 2px solid var(--border);
+    }
+
+    header h1 {
+      font-size: 1.65rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: #f8fafc;
+    }
+
+    header p {
+      font-size: 0.95rem;
+      color: var(--muted);
+    }
+
+    .badge-row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.9rem;
+    }
+
+    .pill {
+      padding: 6px 12px;
+      border-radius: 8px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      color: var(--cyan);
+      font-weight: 700;
+    }
+
+    /* Deadlock Banner */
+    #deadlock-banner {
+      display: none;
+      max-width: 1440px;
+      margin: 0 auto 14px;
+      padding: 14px 20px;
+      border-radius: 12px;
+      background: rgba(239, 68, 68, 0.18);
+      border: 2px solid var(--red);
+      color: #fecaca;
+      font-size: 1.15rem;
+      font-weight: 800;
+      text-align: center;
+      letter-spacing: 0.02em;
+      animation: pulseBanner 1.4s infinite;
+    }
+
+    #deadlock-banner.visible {
+      display: block;
+    }
+
+    @keyframes pulseBanner {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45); }
+      50% { box-shadow: 0 0 24px 4px rgba(239, 68, 68, 0.35); }
+    }
+
+    /* Controls Bar */
+    .controls-bar {
+      max-width: 1440px;
+      margin: 0 auto 16px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .btn-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    button {
+      font-family: inherit;
+      font-size: 0.95rem;
+      font-weight: 700;
+      padding: 9px 15px;
+      border-radius: 8px;
+      border: 1px solid #334155;
+      background: #1e293b;
+      color: var(--text);
+      cursor: pointer;
+      transition: transform 0.08s, background 0.15s, border-color 0.15s;
+    }
+
+    button:hover:not(:disabled) {
+      background: #334155;
+    }
+
+    button:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    button:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    button.primary {
+      background: #166534;
+      border-color: #22c55e;
+      color: #dcfce7;
+    }
+    button.primary:hover:not(:disabled) { background: #15803d; }
+
+    button.warn {
+      background: #854d0e;
+      border-color: #eab308;
+      color: #fef9c3;
+    }
+    button.warn:hover:not(:disabled) { background: #a16207; }
+
+    button.danger {
+      background: #7f1d1d;
+      border-color: #ef4444;
+      color: #fee2e2;
+    }
+    button.danger:hover:not(:disabled) { background: #991b1b; }
+
+    button.mode-btn.active {
+      background: rgba(56, 189, 248, 0.2);
+      border-color: var(--cyan);
+      color: #e0f2fe;
+    }
+
+    .speed-box {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.95rem;
+      color: var(--muted);
+    }
+
+    .speed-box input[type="range"] {
+      width: 120px;
+      accent-color: var(--cyan);
+      cursor: pointer;
+    }
+
+    /* Main Grid */
+    .main-grid {
+      max-width: 1440px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 1.05fr 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 1024px) {
+      .main-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+
+    .card-title {
+      font-size: 1.05rem;
+      font-weight: 800;
+      margin-bottom: 10px;
+      color: #f8fafc;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .stack {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* Table SVG */
+    .table-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    svg#table-svg {
+      width: 100%;
+      max-width: 540px;
+      height: auto;
+      display: block;
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 16px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      width: 100%;
+      font-size: 0.92rem;
+      font-weight: 700;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .dot {
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    /* Semaphores & Meals */
+    .sem-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .sem-box {
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 6px;
+      text-align: center;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    .sem-box .sem-name {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .sem-box .sem-val {
+      font-size: 1.35rem;
+      font-weight: 800;
+      margin: 2px 0;
+    }
+
+    .sem-box .sem-q {
+      font-size: 0.8rem;
+      color: var(--yellow);
+      min-height: 1.1em;
+    }
+
+    .extra-sem {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.92rem;
+      padding: 6px 10px;
+      border-radius: 6px;
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #bae6fd;
+    }
+
+    table.meals-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.92rem;
+    }
+
+    table.meals-table th,
+    table.meals-table td {
+      padding: 7px 8px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+
+    table.meals-table th {
+      color: var(--muted);
+      font-weight: 700;
+    }
+
+    table.meals-table tr {
+      cursor: pointer;
+    }
+
+    table.meals-table tr.selected {
+      background: rgba(56, 189, 248, 0.12);
+    }
+
+    /* Pseudocode */
+    .phil-tabs {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+
+    .phil-tab {
+      padding: 5px 12px;
+      font-size: 0.9rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    .phil-tab.active {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: var(--cyan);
+      color: #e0f2fe;
+    }
+
+    .code-box {
+      background: #060a13;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.92rem;
+      overflow-x: auto;
+    }
+
+    .code-line {
+      display: flex;
+      gap: 10px;
+      padding: 3px 8px;
+      border-radius: 4px;
+      color: #94a3b8;
+      white-space: pre;
+    }
+
+    .code-line.active {
+      background: rgba(56, 189, 248, 0.2);
+      color: #f8fafc;
+      border-left: 3px solid var(--cyan);
+      font-weight: 700;
+    }
+
+    .code-line.active-deadlock {
+      background: rgba(239, 68, 68, 0.25);
+      color: #fecaca;
+      border-left: 3px solid var(--red);
+      font-weight: 700;
+    }
+
+    .ln {
+      color: #475569;
+      user-select: none;
+      width: 18px;
+      text-align: right;
+    }
+
+    /* Event Log */
+    #event-log {
+      height: 210px;
+      overflow-y: auto;
+      background: #060a13;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.9rem;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .log-row {
+      display: flex;
+      gap: 10px;
+    }
+
+    .log-tick {
+      color: #64748b;
+      flex-shrink: 0;
+    }
+
+    .log-info { color: #cbd5e1; }
+    .log-acquire { color: #7dd3fc; }
+    .log-wait { color: #fde047; }
+    .log-eat { color: #86efac; }
+    .log-release { color: #a5b4fc; }
+    .log-deadlock { color: #fca5a5; font-weight: 800; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Dining Philosophers Problem — Semaphore &amp; Deadlock Lab</h1>
+      <p>5 Philosophers (P0–P4) &bull; 5 Chopsticks (C0–C4) &bull; One Atomic Operation Per Tick</p>
+    </div>
+    <div class="badge-row">
+      <span class="pill" id="tick-pill">Tick: 0</span>
+      <span class="pill" id="meals-pill">Total Meals: 0</span>
+    </div>
+  </header>
+
+  <div id="deadlock-banner">
+    DEADLOCK DETECTED! All 5 philosophers hold one chopstick and wait forever in a circular chain (P0 &rarr; P1 &rarr; P2 &rarr; P3 &rarr; P4 &rarr; P0).
+  </div>
+
+  <section class="controls-bar">
+    <div class="btn-group" id="mode-buttons">
+      <button class="mode-btn active" data-mode="naive">1. Naive (Deadlock)</button>
+      <button class="mode-btn" data-mode="max4">2. At Most 4 Seated</button>
+      <button class="mode-btn" data-mode="both">3. Both or None (Mutex)</button>
+      <button class="mode-btn" data-mode="asymmetric">4. Asymmetric</button>
+    </div>
+
+    <div class="btn-group">
+      <button id="btn-play" class="primary">Play</button>
+      <button id="btn-pause" class="warn" disabled>Pause</button>
+      <button id="btn-step">Step (1 Op)</button>
+      <button id="btn-reset">Reset</button>
+      <button id="btn-force-deadlock" class="danger">Force Deadlock</button>
+    </div>
+
+    <div class="speed-box">
+      <label for="speed-slider">Speed:</label>
+      <input id="speed-slider" type="range" min="1" max="10" value="4" />
+      <span id="speed-label">4 ops/s</span>
+    </div>
+  </section>
+
+  <main class="main-grid">
+    <!-- Left Column: Table + Event Log -->
+    <div class="stack">
+      <section class="card table-wrap">
+        <div class="card-title" style="width:100%;">
+          <span>Round Table</span>
+          <span style="font-size:0.85rem; color:var(--muted); font-weight:600;">
+            Left = C[i], Right = C[(i+1)%5]
+          </span>
+        </div>
+        <svg id="table-svg" viewBox="0 0 540 520" aria-label="Dining Philosophers Table"></svg>
+        <div class="legend">
+          <div class="legend-item"><span class="dot" style="background:var(--blue)"></span>Thinking</div>
+          <div class="legend-item"><span class="dot" style="background:var(--yellow)"></span>Hungry / Waiting</div>
+          <div class="legend-item"><span class="dot" style="background:var(--green)"></span>Eating</div>
+          <div class="legend-item"><span class="dot" style="background:var(--red)"></span>Deadlocked</div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-title">
+          <span>Event Log</span>
+          <span style="font-size:0.85rem; color:var(--muted); font-weight:600;">Newest first</span>
+        </div>
+        <div id="event-log"></div>
+      </section>
+    </div>
+
+    <!-- Right Column: Semaphores + Pseudocode -->
+    <div class="stack">
+      <section class="card">
+        <div class="card-title">
+          <span>Binary Semaphores &amp; FIFO Waiting Queues</span>
+          <span id="extra-sem-badge" class="extra-sem" style="display:none;"></span>
+        </div>
+        <div class="sem-grid" id="sem-grid"></div>
+
+        <table class="meals-table">
+          <thead>
+            <tr>
+              <th>Phil</th>
+              <th>State</th>
+              <th>Holding</th>
+              <th>Waiting On</th>
+              <th>Meals</th>
+            </tr>
+          </thead>
+          <tbody id="meals-tbody"></tbody>
+        </table>
+      </section>
+
+      <section class="card">
+        <div class="card-title">
+          <span>Pseudocode Inspector</span>
+          <span id="mode-title-badge" style="font-size:0.85rem; color:var(--cyan);"></span>
+        </div>
+        <div class="phil-tabs" id="phil-tabs"></div>
+        <div class="code-box" id="code-box"></div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. SIMULATION ENGINE (Pure logic, separated from DOM/SVG rendering)
+    // =========================================================================
+    const PSEUDOCODE = {
+      naive: [
+        'do {',
+        '  think();',
+        '  wait(chopstick[i]);          // left',
+        '  wait(chopstick[(i+1) % 5]);  // right',
+        '  eat();',
+        '  signal(chopstick[i]);        // release left',
+        '  signal(chopstick[(i+1) % 5]);// release right',
+        '} while (true);',
+      ],
+      max4: [
+        'do {',
+        '  think();',
+        '  wait(room);                  // max 4 seated',
+        '  wait(chopstick[i]);          // left',
+        '  wait(chopstick[(i+1) % 5]);  // right',
+        '  eat();',
+        '  signal(chopstick[i]);',
+        '  signal(chopstick[(i+1) % 5]);',
+        '  signal(room);                // leave table',
+        '} while (true);',
+      ],
+      both: [
+        'do {',
+        '  think();',
+        '  wait(mutex);                 // enter critical section',
+        '  if (bothFree(i, (i+1)%5)) { takeBoth(); }',
+        '  signal(mutex);               // exit critical section',
+        '  eat();',
+        '  signal(chopstick[i]); signal(chopstick[(i+1)%5]);',
+        '} while (true);',
+      ],
+      asymmetric: [
+        'do {',
+        '  think();',
+        '  if (i % 2 == 1) wait(C[i]); else wait(C[(i+1)%5]);',
+        '  if (i % 2 == 1) wait(C[(i+1)%5]); else wait(C[i]);',
+        '  eat();',
+        '  signal(chopstick[i]);',
+        '  signal(chopstick[(i+1) % 5]);',
+        '} while (true);',
+      ],
+    };
+
+    const MODE_LABELS = {
+      naive: 'Mode 1: Naive',
+      max4: 'Mode 2: At Most 4 Seated',
+      both: 'Mode 3: Both or None',
+      asymmetric: 'Mode 4: Asymmetric',
+    };
+
+    function createSemaphore(initialValue, name) {
+      return {
+        name,
+        value: initialValue,
+        queue: [],
+        holder: null, // for binary chopstick tracking
+      };
+    }
+
+    /**
+     * Real semaphore wait() with FIFO queue.
+     * Returns true if acquired immediately, false if blocked in FIFO queue.
+     */
+    function wait(sem, pid) {
+      sem.value -= 1;
+      if (sem.value < 0) {
+        sem.queue.push(pid);
+        return false;
+      }
+      return true;
+    }
+
+    /**
+     * Real semaphore signal() waking the head of the FIFO queue if any.
+     * Returns woken pid or null.
+     */
+    function signal(sem) {
+      sem.value += 1;
+      if (sem.value <= 0 && sem.queue.length > 0) {
+        return sem.queue.shift();
+      }
+      return null;
+    }
+
+    function leftIdx(i) {
+      return i;
+    }
+
+    function rightIdx(i) {
+      return (i + 1) % 5;
+    }
+
+    function createSimulation(mode = 'naive', rng = Math.random) {
+      const chopsticks = Array.from({ length: 5 }, (_, i) =>
+        createSemaphore(1, `C${i}`)
+      );
+      const room = createSemaphore(4, 'room');
+      const mutex = createSemaphore(1, 'mutex');
+
+      const philosophers = Array.from({ length: 5 }, (_, i) => ({
+        id: i,
+        name: `P${i}`,
+        state: 'THINKING', // THINKING | HUNGRY | EATING | DEADLOCKED
+        phase: 'THINK',    // THINK | ENTER_ROOM | ACQUIRE_1 | ACQUIRE_2 | EAT | RELEASE_1 | RELEASE_2 | LEAVE_ROOM
+        hasLeft: false,
+        hasRight: false,
+        blockedOn: null,   // null | 'room' | 'C0'..'C4'
+        timer: 1 + Math.floor(rng() * 3),
+        meals: 0,
+        lastLine: 1,
+      }));
+
+      return {
+        mode,
+        tick: 0,
+        turn: 0,
+        rng,
+        philosophers,
+        chopsticks,
+        room,
+        mutex,
+        deadlocked: false,
+        deadlockCycle: [],
+        logs: [
+          {
+            tick: 0,
+            type: 'info',
+            text: `Initialized ${MODE_LABELS[mode]}. All 5 chopsticks = 1.`,
+          },
+        ],
+      };
+    }
+
+    function pushLog(sim, type, text) {
+      sim.logs.unshift({ tick: sim.tick, type, text });
+      if (sim.logs.length > 80) sim.logs.length = 80;
+    }
+
+    function checkDeadlock(sim) {
+      // Deadlock occurs when all 5 philosophers are blocked waiting on a chopstick held by another
+      const allBlockedOnChopstick = sim.philosophers.every(
+        (p) => p.blockedOn !== null && p.blockedOn.startsWith('C')
+      );
+      if (!allBlockedOnChopstick) return false;
+
+      // Verify closed cycle P0 -> ... -> P0
+      const cycle = [];
+      let curr = 0;
+      while (!cycle.includes(curr)) {
+        cycle.push(curr);
+        const cId = Number(sim.philosophers[curr].blockedOn.slice(1));
+        const holder = sim.chopsticks[cId].holder;
+        if (holder === null) return false;
+        curr = holder;
+      }
+      if (curr === 0 && cycle.length === 5) {
+        sim.deadlocked = true;
+        sim.deadlockCycle = cycle;
+        sim.philosophers.forEach((p) => {
+          p.state = 'DEADLOCKED';
+        });
+        pushLog(
+          sim,
+          'deadlock',
+          'DEADLOCK! All 5 philosophers hold 1 chopstick and wait in a circular chain.'
+        );
+        return true;
+      }
+      return false;
+    }
+
+    function acquireChopstick(sim, p, cId, isLeft) {
+      const sem = sim.chopsticks[cId];
+      const ok = wait(sem, p.id);
+      if (ok) {
+        sem.holder = p.id;
+        if (isLeft) p.hasLeft = true;
+        else p.hasRight = true;
+        p.blockedOn = null;
+        pushLog(
+          sim,
+          'acquire',
+          `${p.name} executed wait(C${cId}) -> acquired ${isLeft ? 'left' : 'right'} chopstick C${cId}.`
+        );
+        return true;
+      } else {
+        p.blockedOn = `C${cId}`;
+        p.state = 'HUNGRY';
+        pushLog(
+          sim,
+          'wait',
+          `${p.name} executed wait(C${cId}) -> blocked in C${cId} FIFO queue.`
+        );
+        return false;
+      }
+    }
+
+    function releaseChopstick(sim, p, cId, isLeft) {
+      const sem = sim.chopsticks[cId];
+      if (isLeft) p.hasLeft = false;
+      else p.hasRight = false;
+      sem.holder = null;
+
+      const wokenId = signal(sem);
+      pushLog(
+        sim,
+        'release',
+        `${p.name} executed signal(C${cId}) -> released C${cId}.`
+      );
+
+      if (wokenId !== null) {
+        const w = sim.philosophers[wokenId];
+        sem.holder = wokenId;
+        w.blockedOn = null;
+        const wokeLeft = cId === leftIdx(wokenId);
+        if (wokeLeft) w.hasLeft = true;
+        else w.hasRight = true;
+
+        pushLog(
+          sim,
+          'acquire',
+          `${w.name} woken from C${cId} queue and acquired C${cId}.`
+        );
+
+        // Advance woken philosopher's phase
+        if (w.phase === 'ACQUIRE_1') {
+          w.phase = 'ACQUIRE_2';
+        } else if (w.phase === 'ACQUIRE_2') {
+          w.phase = 'EAT';
+          w.state = 'EATING';
+          w.timer = 1 + Math.floor(sim.rng() * 2);
+          w.meals += 1;
+          w.lastLine = sim.mode === 'max4' ? 5 : 4;
+          pushLog(
+            sim,
+            'eat',
+            `${w.name} now holds both C${leftIdx(wokenId)} & C${rightIdx(wokenId)} and starts EATING (meal #${w.meals}).`
+          );
+        }
+      }
+    }
+
+    /**
+     * Advance exactly ONE atomic operation per simulation tick.
+     */
+    function stepSimulation(sim) {
+      if (sim.deadlocked) return;
+      sim.tick += 1;
+
+      // Pick next non-blocked philosopher in round-robin order
+      let chosen = null;
+      for (let offset = 0; offset < 5; offset++) {
+        const idx = (sim.turn + offset) % 5;
+        const cand = sim.philosophers[idx];
+        if (cand.blockedOn === null) {
+          chosen = cand;
+          sim.turn = (idx + 1) % 5;
+          break;
+        }
+      }
+
+      if (!chosen) {
+        checkDeadlock(sim);
+        return;
+      }
+
+      const p = chosen;
+      const lId = leftIdx(p.id);
+      const rId = rightIdx(p.id);
+
+      if (p.phase === 'THINK') {
+        p.lastLine = 1;
+        p.timer -= 1;
+        if (p.timer <= 0) {
+          p.state = 'HUNGRY';
+          p.phase = sim.mode === 'max4' ? 'ENTER_ROOM' : 'ACQUIRE_1';
+          pushLog(sim, 'info', `${p.name} finished thinking and is now HUNGRY.`);
+        }
+      } else if (p.phase === 'ENTER_ROOM') {
+        p.lastLine = 2;
+        const ok = wait(sim.room, p.id);
+        if (ok) {
+          p.phase = 'ACQUIRE_1';
+          pushLog(
+            sim,
+            'info',
+            `${p.name} executed wait(room) -> entered table (room = ${sim.room.value}).`
+          );
+        } else {
+          p.blockedOn = 'room';
+          pushLog(
+            sim,
+            'wait',
+            `${p.name} executed wait(room) -> blocked in room FIFO queue.`
+          );
+        }
+      } else if (p.phase === 'ACQUIRE_1') {
+        if (sim.mode === 'both') {
+          p.lastLine = 3;
+          wait(sim.mutex, p.id);
+          const lSem = sim.chopsticks[lId];
+          const rSem = sim.chopsticks[rId];
+          if (lSem.value === 1 && rSem.value === 1) {
+            wait(lSem, p.id);
+            lSem.holder = p.id;
+            wait(rSem, p.id);
+            rSem.holder = p.id;
+            p.hasLeft = true;
+            p.hasRight = true;
+            signal(sim.mutex);
+            p.phase = 'EAT';
+            p.state = 'EATING';
+            p.timer = 1 + Math.floor(sim.rng() * 2);
+            p.meals += 1;
+            p.lastLine = 5;
+            pushLog(
+              sim,
+              'eat',
+              `${p.name} atomically took C${lId} & C${rId} inside mutex and starts EATING (meal #${p.meals}).`
+            );
+          } else {
+            signal(sim.mutex);
+            p.state = 'HUNGRY';
+            pushLog(
+              sim,
+              'wait',
+              `${p.name} checked mutex: both chopsticks not free, waiting without holding either.`
+            );
+          }
+        } else if (sim.mode === 'asymmetric') {
+          p.lastLine = 2;
+          const isOdd = p.id % 2 === 1;
+          const firstId = isOdd ? lId : rId;
+          if (acquireChopstick(sim, p, firstId, isOdd)) {
+            p.phase = 'ACQUIRE_2';
+          }
+        } else {
+          // naive or max4
+          p.lastLine = sim.mode === 'max4' ? 3 : 2;
+          if (acquireChopstick(sim, p, lId, true)) {
+            p.phase = 'ACQUIRE_2';
+          }
+        }
+      } else if (p.phase === 'ACQUIRE_2') {
+        if (sim.mode === 'asymmetric') {
+          p.lastLine = 3;
+          const isOdd = p.id % 2 === 1;
+          const secondId = isOdd ? rId : lId;
+          if (acquireChopstick(sim, p, secondId, !isOdd)) {
+            p.phase = 'EAT';
+            p.state = 'EATING';
+            p.timer = 1 + Math.floor(sim.rng() * 2);
+            p.meals += 1;
+            p.lastLine = 4;
+            pushLog(
+              sim,
+              'eat',
+              `${p.name} holds both C${lId} & C${rId} and starts EATING (meal #${p.meals}).`
+            );
+          }
+        } else {
+          p.lastLine = sim.mode === 'max4' ? 4 : 3;
+          if (acquireChopstick(sim, p, rId, false)) {
+            p.phase = 'EAT';
+            p.state = 'EATING';
+            p.timer = 1 + Math.floor(sim.rng() * 2);
+            p.meals += 1;
+            p.lastLine = sim.mode === 'max4' ? 5 : 4;
+            pushLog(
+              sim,
+              'eat',
+              `${p.name} holds both C${lId} & C${rId} and starts EATING (meal #${p.meals}).`
+            );
+          }
+        }
+      } else if (p.phase === 'EAT') {
+        p.lastLine = sim.mode === 'max4' ? 5 : sim.mode === 'both' ? 5 : 4;
+        p.timer -= 1;
+        if (p.timer <= 0) {
+          p.state = 'THINKING';
+          p.phase = 'RELEASE_1';
+        }
+      } else if (p.phase === 'RELEASE_1') {
+        if (sim.mode === 'both') {
+          // Release both at line 6
+          p.lastLine = 6;
+          releaseChopstick(sim, p, lId, true);
+          releaseChopstick(sim, p, rId, false);
+          p.state = 'THINKING';
+          p.phase = 'THINK';
+          p.timer = 1 + Math.floor(sim.rng() * 3);
+        } else {
+          p.lastLine = sim.mode === 'max4' ? 6 : 5;
+          releaseChopstick(sim, p, lId, true);
+          p.phase = 'RELEASE_2';
+        }
+      } else if (p.phase === 'RELEASE_2') {
+        p.lastLine = sim.mode === 'max4' ? 7 : 6;
+        releaseChopstick(sim, p, rId, false);
+        if (sim.mode === 'max4') {
+          p.phase = 'LEAVE_ROOM';
+        } else {
+          p.state = 'THINKING';
+          p.phase = 'THINK';
+          p.timer = 1 + Math.floor(sim.rng() * 3);
+        }
+      } else if (p.phase === 'LEAVE_ROOM') {
+        p.lastLine = 8;
+        const wokenId = signal(sim.room);
+        pushLog(
+          sim,
+          'info',
+          `${p.name} executed signal(room) -> left table (room = ${sim.room.value}).`
+        );
+        if (wokenId !== null) {
+          const w = sim.philosophers[wokenId];
+          w.blockedOn = null;
+          w.phase = 'ACQUIRE_1';
+          pushLog(sim, 'info', `${w.name} woken from room queue and entered table.`);
+        }
+        p.state = 'THINKING';
+        p.phase = 'THINK';
+        p.timer = 1 + Math.floor(sim.rng() * 3);
+      }
+
+      checkDeadlock(sim);
+    }
+
+    /**
+     * Resets to Naive mode, makes all 5 hungry, and runs 10 atomic ticks
+     * so all 5 take their left chopstick first, then block on their right.
+     */
+    function forceDeadlock(simFactory) {
+      const sim = simFactory('naive');
+      sim.philosophers.forEach((p) => {
+        p.state = 'HUNGRY';
+        p.phase = 'ACQUIRE_1';
+        p.timer = 0;
+        p.lastLine = 2;
+      });
+      pushLog(
+        sim,
+        'info',
+        'Force Deadlock: All 5 philosophers became HUNGRY simultaneously.'
+      );
+      for (let t = 0; t < 10 && !sim.deadlocked; t++) {
+        stepSimulation(sim);
+      }
+      return sim;
+    }
+
+    // =========================================================================
+    // 2. RENDERING & UI CONTROLLER (Separated from simulation logic)
+    // =========================================================================
+    let sim = createSimulation('naive');
+    let selectedPhil = 0;
+    let timerId = null;
+
+    const STATE_COLORS = {
+      THINKING: { fill: '#1e3a8a', stroke: '#3b82f6', text: '#dbeafe' },
+      HUNGRY: { fill: '#713f12', stroke: '#eab308', text: '#fef08a' },
+      EATING: { fill: '#14532d', stroke: '#22c55e', text: '#dcfce7' },
+      DEADLOCKED: { fill: '#7f1d1d', stroke: '#ef4444', text: '#fecaca' },
+    };
+
+    function polar(cx, cy, r, deg) {
+      const rad = (deg * Math.PI) / 180;
+      return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+    }
+
+    function renderTable() {
+      const svg = document.getElementById('table-svg');
+      const cx = 270;
+      const cy = 260;
+      const tableR = 132;
+      const philR = 196;
+      const chopR = 108;
+
+      let html = `
+        <defs>
+          <marker id="arrow-red" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#ef4444" />
+          </marker>
+          <marker id="arrow-yellow" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#eab308" />
+          </marker>
+        </defs>
+        <circle cx="${cx}" cy="${cy}" r="${tableR}" fill="#131c31" stroke="${
+        sim.deadlocked ? '#ef4444' : '#334155'
+      }" stroke-width="3" />
+        <circle cx="${cx}" cy="${cy}" r="38" fill="#1e293b" stroke="#475569" stroke-width="2" />
+        <circle cx="${cx}" cy="${cy}" r="30" fill="#e2e8f0" />
+        <text x="${cx}" y="${cy + 5}" text-anchor="middle" fill="#0f172a" font-size="13" font-weight="800" letter-spacing="1">RICE</text>
+      `;
+
+      // Plates
+      sim.philosophers.forEach((p) => {
+        const ang = -90 + p.id * 72;
+        const pt = polar(cx, cy, 95, ang);
+        const eating = p.state === 'EATING';
+        html += `<circle cx="${pt.x}" cy="${pt.y}" r="18" fill="${
+          eating ? '#14532d' : '#0f172a'
+        }" stroke="${eating ? '#22c55e' : '#334155'}" stroke-width="2" />`;
+      });
+
+      // Chopsticks C0..C4
+      sim.chopsticks.forEach((c) => {
+        const baseAng = -90 + c.id * 72 - 36;
+        let dispAng = baseAng;
+        let dispR = chopR;
+
+        if (c.holder !== null) {
+          const holderAng = -90 + c.holder * 72;
+          const diff = ((holderAng - baseAng + 540) % 360) - 180;
+          dispAng = baseAng + diff * 0.44;
+          dispR = chopR + 24;
+        }
+
+        const p1 = polar(cx, cy, dispR - 22, dispAng);
+        const p2 = polar(cx, cy, dispR + 22, dispAng);
+        const lbl = polar(cx, cy, dispR - 36, dispAng);
+        const color = sim.deadlocked
+          ? '#ef4444'
+          : c.holder !== null
+          ? '#38bdf8'
+          : '#e2e8f0';
+
+        html += `
+          <line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="${color}" stroke-width="${
+          c.holder !== null ? 5 : 4
+        }" stroke-linecap="round" />
+          <text x="${lbl.x}" y="${lbl.y + 4}" text-anchor="middle" fill="${color}" font-size="12" font-family="monospace" font-weight="700">C${c.id}</text>
+        `;
+      });
+
+      // Wait-for arrows (circular wait arrows when deadlocked, or waiting arrows)
+      sim.philosophers.forEach((p) => {
+        if (p.blockedOn && p.blockedOn.startsWith('C')) {
+          const cId = Number(p.blockedOn.slice(1));
+          const pAng = -90 + p.id * 72;
+          const pPos = polar(cx, cy, philR - 34, pAng);
+
+          if (sim.deadlocked && sim.chopsticks[cId].holder !== null) {
+            // Draw circular wait arrow directly from P[i] to P[holder]
+            const holderId = sim.chopsticks[cId].holder;
+            const hAng = -90 + holderId * 72;
+            const hPos = polar(cx, cy, philR - 34, hAng);
+            html += `<line x1="${pPos.x}" y1="${pPos.y}" x2="${hPos.x}" y2="${hPos.y}" stroke="#ef4444" stroke-width="3" stroke-dasharray="6 4" marker-end="url(#arrow-red)" />`;
+          } else {
+            const cAng = -90 + cId * 72 - 36;
+            const cPos = polar(cx, cy, chopR + 12, cAng);
+            html += `<line x1="${pPos.x}" y1="${pPos.y}" x2="${cPos.x}" y2="${cPos.y}" stroke="#eab308" stroke-width="2.5" stroke-dasharray="5 3" marker-end="url(#arrow-yellow)" />`;
+          }
+        }
+      });
+
+      // Philosophers P0..P4
+      sim.philosophers.forEach((p) => {
+        const ang = -90 + p.id * 72;
+        const pos = polar(cx, cy, philR, ang);
+        const st = STATE_COLORS[p.state];
+        const isSel = selectedPhil === p.id;
+        html += `
+          <g transform="translate(${pos.x}, ${pos.y})" style="cursor:pointer" data-pid="${p.id}">
+            ${
+              isSel
+                ? `<circle r="39" fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-dasharray="4 3" />`
+                : ''
+            }
+            <circle r="32" fill="${st.fill}" stroke="${st.stroke}" stroke-width="3" />
+            <text y="-3" text-anchor="middle" fill="#ffffff" font-size="16" font-weight="800" font-family="monospace">${p.name}</text>
+            <text y="14" text-anchor="middle" fill="${st.text}" font-size="10" font-weight="700">${p.state}</text>
+          </g>
+        `;
+      });
+
+      svg.innerHTML = html;
+
+      svg.querySelectorAll('g[data-pid]').forEach((el) => {
+        el.addEventListener('click', () => {
+          selectedPhil = Number(el.getAttribute('data-pid'));
+          render();
+        });
+      });
+    }
+
+    function renderPanels() {
+      // Header pills & banner
+      document.getElementById('tick-pill').textContent = `Tick: ${sim.tick}`;
+      const totalMeals = sim.philosophers.reduce((s, p) => s + p.meals, 0);
+      document.getElementById('meals-pill').textContent = `Total Meals: ${totalMeals}`;
+
+      const banner = document.getElementById('deadlock-banner');
+      banner.classList.toggle('visible', sim.deadlocked);
+
+      // Extra semaphore badge (room or mutex)
+      const extraBadge = document.getElementById('extra-sem-badge');
+      if (sim.mode === 'max4') {
+        extraBadge.style.display = 'inline-block';
+        extraBadge.textContent = `room = ${sim.room.value} | Q: [${sim.room.queue.map((id) => 'P' + id).join(', ')}]`;
+      } else if (sim.mode === 'both') {
+        extraBadge.style.display = 'inline-block';
+        extraBadge.textContent = `mutex = ${sim.mutex.value}`;
+      } else {
+        extraBadge.style.display = 'none';
+      }
+
+      // Chopstick Semaphores
+      const semGrid = document.getElementById('sem-grid');
+      semGrid.innerHTML = sim.chopsticks
+        .map((c) => {
+          const valColor =
+            c.value < 0 ? 'var(--red)' : c.value === 1 ? 'var(--green)' : 'var(--cyan)';
+          const qText =
+            c.queue.length > 0 ? `Q:[${c.queue.map((id) => 'P' + id).join(',')}]` : 'Q: empty';
+          return `
+            <div class="sem-box">
+              <div class="sem-name">C${c.id}</div>
+              <div class="sem-val" style="color:${valColor}">${c.value}</div>
+              <div class="sem-q">${qText}</div>
+            </div>
+          `;
+        })
+        .join('');
+
+      // Meals & State Table
+      const tbody = document.getElementById('meals-tbody');
+      tbody.innerHTML = sim.philosophers
+        .map((p) => {
+          const held = [];
+          if (p.hasLeft) held.push(`C${leftIdx(p.id)}`);
+          if (p.hasRight) held.push(`C${rightIdx(p.id)}`);
+          const stColor = STATE_COLORS[p.state].stroke;
+          return `
+            <tr class="${selectedPhil === p.id ? 'selected' : ''}" data-pid="${p.id}">
+              <td><strong>${p.name}</strong></td>
+              <td style="color:${stColor}; font-weight:700;">${p.state}</td>
+              <td>${held.length ? held.join(', ') : '-'}</td>
+              <td>${p.blockedOn || '-'}</td>
+              <td><strong>${p.meals}</strong></td>
+            </tr>
+          `;
+        })
+        .join('');
+
+      tbody.querySelectorAll('tr[data-pid]').forEach((row) => {
+        row.addEventListener('click', () => {
+          selectedPhil = Number(row.getAttribute('data-pid'));
+          render();
+        });
+      });
+
+      // Pseudocode Inspector
+      document.getElementById('mode-title-badge').textContent = MODE_LABELS[sim.mode];
+      const tabsEl = document.getElementById('phil-tabs');
+      tabsEl.innerHTML = sim.philosophers
+        .map(
+          (p) =>
+            `<button class="phil-tab ${selectedPhil === p.id ? 'active' : ''}" data-pid="${p.id}">${p.name}</button>`
+        )
+        .join('');
+      tabsEl.querySelectorAll('button[data-pid]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          selectedPhil = Number(btn.getAttribute('data-pid'));
+          render();
+        });
+      });
+
+      const lines = PSEUDOCODE[sim.mode];
+      const selP = sim.philosophers[selectedPhil];
+      const codeBox = document.getElementById('code-box');
+      codeBox.innerHTML = lines
+        .map((line, idx) => {
+          const isCur = idx === selP.lastLine;
+          const cls = isCur
+            ? sim.deadlocked
+              ? 'code-line active-deadlock'
+              : 'code-line active'
+            : 'code-line';
+          return `<div class="${cls}"><span class="ln">${idx + 1}</span><span>${line}</span></div>`;
+        })
+        .join('');
+
+      // Event Log
+      const logEl = document.getElementById('event-log');
+      logEl.innerHTML = sim.logs
+        .map(
+          (entry) =>
+            `<div class="log-row"><span class="log-tick">[${String(entry.tick).padStart(
+              3,
+              '0'
+            )}]</span><span class="log-${entry.type}">${entry.text}</span></div>`
+        )
+        .join('');
+    }
+
+    function updateButtons() {
+      const playing = timerId !== null;
+      document.getElementById('btn-play').disabled = playing || sim.deadlocked;
+      document.getElementById('btn-pause').disabled = !playing;
+      document.getElementById('btn-step').disabled = playing || sim.deadlocked;
+    }
+
+    function render() {
+      renderTable();
+      renderPanels();
+      updateButtons();
+    }
+
+    function stopPlay() {
+      if (timerId !== null) {
+        clearInterval(timerId);
+        timerId = null;
+      }
+      updateButtons();
+    }
+
+    function startPlay() {
+      if (timerId !== null || sim.deadlocked) return;
+      const opsPerSec = Number(document.getElementById('speed-slider').value);
+      timerId = setInterval(() => {
+        stepSimulation(sim);
+        render();
+        if (sim.deadlocked) stopPlay();
+      }, Math.round(1000 / opsPerSec));
+      updateButtons();
+    }
+
+    // Wire Controls
+    document.getElementById('btn-play').addEventListener('click', startPlay);
+    document.getElementById('btn-pause').addEventListener('click', stopPlay);
+    document.getElementById('btn-step').addEventListener('click', () => {
+      stepSimulation(sim);
+      render();
+    });
+    document.getElementById('btn-reset').addEventListener('click', () => {
+      stopPlay();
+      sim = createSimulation(sim.mode);
+      render();
+    });
+    document.getElementById('btn-force-deadlock').addEventListener('click', () => {
+      stopPlay();
+      document.querySelectorAll('.mode-btn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.mode === 'naive');
+      });
+      sim = forceDeadlock(createSimulation);
+      render();
+    });
+
+    document.getElementById('speed-slider').addEventListener('input', (e) => {
+      const val = e.target.value;
+      document.getElementById('speed-label').textContent = `${val} ops/s`;
+      if (timerId !== null) {
+        stopPlay();
+        startPlay();
+      }
+    });
+
+    document.querySelectorAll('.mode-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        stopPlay();
+        document.querySelectorAll('.mode-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        sim = createSimulation(btn.dataset.mode);
+        render();
+      });
+    });
+
+    // Initial render
+    render();
+  </script>
+</body>
+</html>
